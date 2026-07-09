@@ -11,11 +11,11 @@ import (
 )
 
 const getBook = `-- name: GetBook :one
-SELECT books.book_id, books.isbn, books.book_type, books.title, books.year, books.available, books.tags, NULL from books WHERE book_id = ?
+SELECT books.id, books.isbn, books.book_type, books.title, books.year, books.available, books.tags, NULL from books WHERE id = ?
 `
 
 type GetBookRow struct {
-	BookID         int64
+	ID             int64
 	Isbn           string
 	BookType       interface{}
 	Title          string
@@ -25,12 +25,16 @@ type GetBookRow struct {
 	GetBookAuthors map[int64]Author
 }
 
-func (q *Queries) GetBook(ctx context.Context, bookID int64) (GetBookRow, error) {
-	row := q.db.QueryRowContext(ctx, getBook, bookID)
+func (s GetBookRow) GetID() int64 {
+	return s.ID
+}
+
+func (q *Queries) GetBook(ctx context.Context, id int64) (GetBookRow, error) {
+	row := q.db.QueryRowContext(ctx, getBook, id)
 	var i GetBookRow
 	var relationPlaceholder interface{}
 	err := row.Scan(
-		&i.BookID,
+		&i.ID,
 		&i.Isbn,
 		&i.BookType,
 		&i.Title,
@@ -41,7 +45,7 @@ func (q *Queries) GetBook(ctx context.Context, bookID int64) (GetBookRow, error)
 	)
 	if err == nil {
 		{
-			relVal, err := q.GetBookAuthors(ctx, i.BookID)
+			relVal, err := q.GetBookAuthors(ctx, i.ID)
 			if err != nil {
 				return i, err
 			}
@@ -91,11 +95,11 @@ func (q *Queries) GetBookAuthors(ctx context.Context, bookID int64) ([]Author, e
 }
 
 const getBooks = `-- name: GetBooks :many
-SELECT books.book_id, books.isbn, books.book_type, books.title, books.year, books.available, books.tags, NULL from books LIMIT 10
+SELECT books.id, books.isbn, books.book_type, books.title, books.year, books.available, books.tags, NULL from books LIMIT 10
 `
 
 type GetBooksRow struct {
-	BookID          int64
+	ID              int64
 	Isbn            string
 	BookType        interface{}
 	Title           string
@@ -103,6 +107,10 @@ type GetBooksRow struct {
 	Available       interface{}
 	Tags            string
 	GetBooksAuthors map[int64]GetBooksAuthorsRow
+}
+
+func (s GetBooksRow) GetID() int64 {
+	return s.ID
 }
 
 func (q *Queries) GetBooks(ctx context.Context) ([]GetBooksRow, error) {
@@ -117,7 +125,7 @@ func (q *Queries) GetBooks(ctx context.Context) ([]GetBooksRow, error) {
 	for rows.Next() {
 		var i GetBooksRow
 		if err := rows.Scan(
-			&i.BookID,
+			&i.ID,
 			&i.Isbn,
 			&i.BookType,
 			&i.Title,
@@ -139,7 +147,7 @@ func (q *Queries) GetBooks(ctx context.Context) ([]GetBooksRow, error) {
 	{
 		relIDs := make([]int64, 0, len(items))
 		for _, item := range items {
-			relIDs = append(relIDs, int64(item.BookID))
+			relIDs = append(relIDs, int64(item.ID))
 		}
 		relRows, err := q.GetBooksAuthors(ctx, relIDs)
 		if err != nil {
@@ -147,14 +155,14 @@ func (q *Queries) GetBooks(ctx context.Context) ([]GetBooksRow, error) {
 		}
 		relMap := make(map[int64]map[int64]GetBooksAuthorsRow)
 		for _, rRow := range relRows {
-			key := int64(rRow.BookID)
+			key := int64(rRow.ID)
 			if relMap[key] == nil {
 				relMap[key] = make(map[int64]GetBooksAuthorsRow)
 			}
 			relMap[key][rRow.ID] = rRow
 		}
 		for idx := range items {
-			key := int64(items[idx].BookID)
+			key := int64(items[idx].ID)
 			items[idx].GetBooksAuthors = relMap[key]
 		}
 	}

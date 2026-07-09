@@ -37,7 +37,33 @@ func (gf Field) RelationQueryName() string {
 	if gf.Column == nil {
 		return ""
 	}
-	return strings.TrimPrefix(gf.Column.Type.Name, "relation:")
+	parts := strings.Split(gf.Column.Type.Name, ":")
+	if len(parts) > 1 {
+		return parts[1]
+	}
+	return ""
+}
+
+func (gf Field) RelationLocalKey() string {
+	if gf.Column == nil {
+		return ""
+	}
+	parts := strings.Split(gf.Column.Type.Name, ":")
+	if len(parts) > 2 {
+		return parts[2]
+	}
+	return ""
+}
+
+func (gf Field) RelationForeignKey() string {
+	if gf.Column == nil {
+		return ""
+	}
+	parts := strings.Split(gf.Column.Type.Name, ":")
+	if len(parts) > 3 {
+		return parts[3]
+	}
+	return ""
 }
 
 func TagsToString(tags map[string]string) string {

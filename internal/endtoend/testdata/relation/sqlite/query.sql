@@ -4,7 +4,7 @@ INNER JOIN authors ON book_authors.author_id = authors.id
 WHERE book_authors.book_id = ?;
 
 -- name: GetBook :one
-SELECT books.*, sqlc.relation('GetBookAuthors') from books WHERE book_id = ?;
+SELECT books.*, sqlc.relation('GetBookAuthors') from books WHERE id = ?;
 
 -- name: GetBooksAuthors :many
 SELECT authors.id, authors.first_name, authors.last_name, book_authors.book_id FROM book_authors 

@@ -24,13 +24,17 @@ func (s Author) GetID() int64 {
 }
 
 type Book struct {
-	BookID    int64
+	ID        int64
 	Isbn      string
 	BookType  interface{}
 	Title     string
 	Year      int64
 	Available interface{}
 	Tags      string
+}
+
+func (s Book) GetID() int64 {
+	return s.ID
 }
 
 type BookAuthor struct {

@@ -1,7 +1,6 @@
 package rewrite
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/source"
@@ -9,15 +8,12 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 )
 
-// Relation is an instance of `sqlc.relation(query)`
+// Relation is an instance of `sqlc.relation(query, local_key, foreign_key)`
 type Relation struct {
-	Name string
-	Node *ast.A_Const
-}
-
-// Orig string to replace
-func (r Relation) Orig() string {
-	return fmt.Sprintf("sqlc.relation(%s)", r.Name)
+	Name       string
+	LocalKey   string
+	ForeignKey string
+	Node       *ast.A_Const
 }
 
 // RelationSet is a set of Relation instances
@@ -33,24 +29,34 @@ func (rs RelationSet) Find(node *ast.A_Const) (*Relation, bool) {
 	return nil, false
 }
 
-func relationFromFuncCall(call *ast.FuncCall) (string, string) {
-	queryName, isConst := flatten(call.Args)
-	origName := queryName
-	if isConst {
-		origName = fmt.Sprintf("'%s'", queryName)
+func relationFromFuncCall(call *ast.FuncCall) (string, string, string, bool) {
+	if call.Args == nil || len(call.Args.Items) < 3 {
+		return "", "", "", false
 	}
-
-	funcName := call.Func.Schema + "." + call.Func.Name
-	spaces := ""
-	if call.Args != nil && len(call.Args.Items) > 0 {
-		leftParen := call.Args.Items[0].Pos() - 1
-		spaces = strings.Repeat(" ", leftParen-call.Location-len(funcName))
-	}
-	origText := fmt.Sprintf("%s%s(%s)", funcName, spaces, origName)
-	return queryName, origText
+	queryName, _ := flatten(call.Args.Items[0])
+	localKey, _ := flatten(call.Args.Items[1])
+	foreignKey, _ := flatten(call.Args.Items[2])
+	return queryName, localKey, foreignKey, true
 }
 
-// Relations rewrites `sqlc.relation(query)` to a `ast.A_Const` of value `NULL`.
+func matchFuncCallLength(s string) int {
+	count := 0
+	foundStart := false
+	for i, char := range s {
+		if char == '(' {
+			count++
+			foundStart = true
+		} else if char == ')' {
+			count--
+			if foundStart && count == 0 {
+				return i + 1
+			}
+		}
+	}
+	return len(s)
+}
+
+// Relations rewrites `sqlc.relation(query, local_key, foreign_key)` to a `ast.A_Const` of value `NULL`.
 // The compiler can make use of the returned `RelationSet` and edits.
 func Relations(raw *ast.RawStmt) (*ast.RawStmt, RelationSet, []source.Edit) {
 	var relations []*Relation
@@ -63,12 +69,8 @@ func Relations(raw *ast.RawStmt) (*ast.RawStmt, RelationSet, []source.Edit) {
 		case isRelation(node):
 			fun := node.(*ast.FuncCall)
 
-			if len(fun.Args.Items) == 0 {
-				return false
-			}
-
-			queryName, origText := relationFromFuncCall(fun)
-			if queryName == "" {
+			queryName, localKey, foreignKey, ok := relationFromFuncCall(fun)
+			if !ok {
 				return false
 			}
 
@@ -77,13 +79,15 @@ func Relations(raw *ast.RawStmt) (*ast.RawStmt, RelationSet, []source.Edit) {
 			}
 
 			relations = append(relations, &Relation{
-				Name: queryName,
-				Node: node,
+				Name:       queryName,
+				LocalKey:   localKey,
+				ForeignKey: foreignKey,
+				Node:       node,
 			})
 
 			edits = append(edits, source.Edit{
 				Location: fun.Location - raw.StmtLocation,
-				Old:      origText,
+				OldFunc:  matchFuncCallLength,
 				New:      "NULL",
 			})
 

@@ -492,8 +492,17 @@ func (t *tmplCtx) codegenLoadRelations(q Query) string {
 		}
 		param := pairs[0]
 
-		matchField, ok := FindMatchingField(q.Ret.Struct.Fields, param.Name)
-		if !ok {
+		localKeyName := f.RelationLocalKey()
+		var matchField Field
+		foundLocal := false
+		for _, field := range q.Ret.Struct.Fields {
+			if strings.EqualFold(field.DBName, localKeyName) || strings.EqualFold(field.Name, localKeyName) {
+				matchField = field
+				foundLocal = true
+				break
+			}
+		}
+		if !foundLocal {
 			continue
 		}
 
@@ -576,9 +585,17 @@ func (t *tmplCtx) codegenLoadRelations(q Query) string {
 				sb.WriteString("\t\t}\n")
 				sb.WriteString(fmt.Sprintf("\t\trelRows, err := q.%s(ctx, relIDs)\n", relName))
 				sb.WriteString("\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n")
-				relMatchField, ok := FindMatchingField(rq.Ret.Struct.Fields, matchField.Name)
-				if !ok {
-					relMatchField = rq.Ret.Struct.Fields[0]
+				var relMatchField Field
+				foundForeign := false
+				for _, field := range rq.Ret.Struct.Fields {
+					if strings.EqualFold(field.DBName, foreignKeyName) || strings.EqualFold(field.Name, foreignKeyName) {
+						relMatchField = field
+						foundForeign = true
+						break
+					}
+				}
+				if !foundForeign {
+					continue
 				}
 				var relKeyField Field
 				if rq.Ret.Struct != nil {
@@ -690,16 +707,30 @@ func (t *tmplCtx) codegenLoadRelations(q Query) string {
 }
 
 func FindMatchingField(fields []Field, paramName string) (Field, bool) {
+	// 1. Exact case-insensitive match (e.g. "bookID" == "bookID")
 	for _, f := range fields {
 		if strings.EqualFold(f.Name, paramName) {
 			return f, true
 		}
 	}
+
+	// 2. Singularize/suffix matching (e.g. "bookIds" -> trim suffix "s" -> "bookId" matches "BookID")
+	trimmedParam := strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(paramName), "s"), "es")
 	for _, f := range fields {
-		if strings.EqualFold(f.Name, "ID") || strings.EqualFold(paramName, "ID") {
+		cleanFieldName := strings.ToLower(f.Name)
+		if strings.Contains(cleanFieldName, trimmedParam) || strings.Contains(trimmedParam, cleanFieldName) {
 			return f, true
 		}
 	}
+
+	// 3. Match fallback to "ID" field
+	for _, f := range fields {
+		if strings.EqualFold(f.Name, "ID") {
+			return f, true
+		}
+	}
+
+	// 4. Fallback to first field
 	if len(fields) > 0 {
 		return fields[0], true
 	}

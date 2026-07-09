@@ -139,7 +139,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 				cols = append(cols, &Column{
 					Name:         name,
 					OriginalName: name,
-					DataType:     "relation:" + rel.Name,
+					DataType:     "relation:" + rel.Name + ":" + rel.LocalKey + ":" + rel.ForeignKey,
 				})
 				continue
 			}

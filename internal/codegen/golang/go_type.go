@@ -98,7 +98,11 @@ func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 }
 
 func goRelationType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
-	relationQueryName := strings.TrimPrefix(col.Type.Name, "relation:")
+	parts := strings.Split(col.Type.Name, ":")
+	var relationQueryName string
+	if len(parts) > 1 {
+		relationQueryName = parts[1]
+	}
 	var relQuery *plugin.Query
 	for _, q := range req.Queries {
 		if q.Name == relationQueryName {
